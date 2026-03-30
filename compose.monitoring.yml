@@ -16,7 +16,19 @@ services:
       - 9100:9100
     networks:
       - monitoring
-  
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter
+    container_name: postgres-exporter
+    ports:
+      - 9187:9187
+    networks:
+      - monitoring
+    environment:
+      - DATA_SOURCE_NAME=${POSTGRES_EXPORTER_DSN:-postgresql://postgres:postgres@postgres:5432/postgres?sslmode=disable}
+    depends_on:
+      - postgres
+
   prometheus:
     image: prom/prometheus
     container_name: prometheus
@@ -26,33 +38,78 @@ services:
       - 9090:9090
     command:
       - --config.file=/etc/prometheus/prometheus.yml
-      # - --storage.tsdb.retention.time=30d
     networks:
       - monitoring
     depends_on:
       - node-exporter
+      - postgres-exporter
+
+  loki:
+    image: grafana/loki:latest
+    container_name: loki
+    ports:
+      - 3100:3100
+    volumes:
+      - ./monitoring/loki-config.yml:/etc/loki/local-config.yaml
+      - loki-storage:/loki
+    networks:
+      - monitoring
+    command: -config.file=/etc/loki/local-config.yaml
+
+  promtail:
+    image: grafana/promtail:latest
+    container_name: promtail
+    volumes:
+      - /var/log:/var/log
+      - ./monitoring/promtail-config.yml:/etc/promtail/config.yml
+    networks:
+      - monitoring
+    command: -config.file=/etc/promtail/config.yml
+    depends_on:
+      - loki
 
   grafana:
     image: grafana/grafana
     container_name: grafana
-    ports: 
+    ports:
       - 3000:3000
     networks:
       - monitoring
     environment:
-      - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=admin
-      - GF_SERVER_ROOT_URL=http://localhost:3000/grafana/
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-http://localhost:3000/grafana/}
       - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      - GF_INSTALL_PLUGINS=grafana-loki-datasource
     volumes:
       - grafana-storage:/var/lib/grafana
+      - ./monitoring/grafana-dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana-datasources:/etc/grafana/provisioning/datasources
     depends_on:
       - prometheus
+      - loki
 
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DB=${POSTGRES_DB:-express_test}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./app/src/db/express-test-db.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - monitoring
+    expose:
+      - 5432
 
 networks:
   monitoring:
+    name: monitoring
     driver: bridge
 
 volumes:
   grafana-storage:
+  loki-storage:
+  postgres_data:
