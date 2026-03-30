@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import { config } from "dotenv";
 
 // Using Volumes for local machines, When using CI/CD Pipelines use Secrets Managers
-config({ path: "/etc/express_env/.env" });
+config({ path: ".env" });
 
 const { DB_CONN_LINK } = process.env;
 
