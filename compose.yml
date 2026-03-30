@@ -1,5 +1,37 @@
 name: monitoring-system
 services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres
+    environment:
+      - POSTGRES_USER=${DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-postgres}
+      - POSTGRES_DB=${DB_NAME:-express_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - monitoring
+    ports:
+      - 5432:5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-express_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter
+    container_name: postgres-exporter
+    environment:
+      - DATA_SOURCE_NAME=postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@postgres:5432/${DB_NAME:-express_db}?sslmode=disable
+    ports:
+      - 9187:9187
+    networks:
+      - monitoring
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   myapp:
     build: ./app
     deploy:
@@ -8,7 +40,12 @@ services:
       - 8080
     volumes:
       - ./app/.env:/etc/express_env/.env
-  
+    networks:
+      - monitoring
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   nginx:
     image: nginx:alpine
     container_name: nginx
@@ -16,8 +53,17 @@ services:
       - 4000:80
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+    networks:
+      - monitoring
     depends_on:
       - myapp
 
 include:
   - compose.monitoring.yml
+
+networks:
+  monitoring:
+    driver: bridge
+
+volumes:
+  postgres_data:
