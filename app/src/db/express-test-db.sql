@@ -1,9 +1,6 @@
--- Creating Database
-CREATE DATABASE express_test_db;
-
--- Columns for express_test_db
-CREATE TABLE post (
-    id BIGSERIAL,
+-- Columns for post table
+CREATE TABLE IF NOT EXISTS post (
+    id BIGSERIAL PRIMARY KEY,
     uuid UUID DEFAULT gen_random_uuid(),
     title VARCHAR(255) NOT NULL,
     description TEXT NOT NULL,
