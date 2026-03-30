@@ -1,14 +1,18 @@
 import express, { Request, Response } from "express";
 import { config } from "dotenv";
 import { router } from "./routes";
-import os from "os"
+import { metricsRouter } from "./routes/metrics";
+import { requestLogger, errorLogger, logger } from "./config/logging";
+import { metricsMiddleware } from "./middlewares/metrics-middleware";
+import os from "os";
 
-// Using Volumes for local machines, When using CI/CD Pipelines use Secrets Managers
 config({ path: "/etc/express_env/.env" });
 
 const app = express();
 
+app.use(requestLogger);
 app.use(express.json());
+app.use(metricsMiddleware);
 
 const { PORT } = process.env;
 
@@ -24,9 +28,13 @@ app.get("/ping", (_: Request, res: Response): any => {
   });
 });
 
+app.use("/metrics", metricsRouter);
+
 app.use("/api/v1", router);
 
+app.use(errorLogger);
+
 app.listen(PORT, () => {
-  console.log(`Server running at port ${PORT}.....`);
-  console.log(`Served by: ${os.hostname()}`);
+  logger.info(`Server running at port ${PORT}.....`);
+  logger.info(`Served by: ${os.hostname()}`);
 });
